@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>aws-cost-tracker</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #0b0f17;
+      --panel: #131a26;
+      --ink: #e7eaf0;
+      --muted: #8a93a6;
+      --accent: #6ea8fe;
+      --line: #1f2a3a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--ink);
+    }
+    header {
+      padding: 20px 28px; border-bottom: 1px solid var(--line);
+      display: flex; align-items: baseline; justify-content: space-between;
+    }
+    header h1 { font-size: 18px; margin: 0; letter-spacing: .2px; }
+    header .meta { color: var(--muted); font-size: 13px; }
+    main { padding: 24px 28px; display: grid; gap: 20px; grid-template-columns: repeat(12, 1fr); }
+    .card {
+      background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+      padding: 16px 18px;
+    }
+    .card h2 { font-size: 13px; margin: 0 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .8px; }
+    .card .big { font-size: 28px; font-weight: 600; }
+    .col-3 { grid-column: span 3; }
+    .col-4 { grid-column: span 4; }
+    .col-6 { grid-column: span 6; }
+    .col-8 { grid-column: span 8; }
+    .col-12 { grid-column: span 12; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); font-weight: 500; }
+    td.right, th.right { text-align: right; }
+    .bar {
+      height: 8px; background: var(--line); border-radius: 4px; overflow: hidden;
+    }
+    .bar > span { display: block; height: 100%; background: var(--accent); }
+    @media (max-width: 900px) {
+      .col-3, .col-4, .col-6, .col-8 { grid-column: span 12; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>aws-cost-tracker</h1>
+    <div class="meta">last {{ days }} days</div>
+  </header>
+  <main>
+    <section class="card col-3">
+      <h2>Total spend</h2>
+      <div class="big">{{ "{:,.2f}".format(total) }}</div>
+    </section>
+
+    <section class="card col-3">
+      <h2>Resources tracked</h2>
+      <div class="big">{{ resources | sum(attribute='count') }}</div>
+    </section>
+
+    <section class="card col-6">
+      <h2>Daily trend</h2>
+      {% set max_amount = (trend | map(attribute='amount') | map('float') | list | max) if trend else 1 %}
+      <table>
+        <thead><tr><th>date</th><th class="right">amount</th><th></th></tr></thead>
+        <tbody>
+          {% for row in trend %}
+          <tr>
+            <td>{{ row.date }}</td>
+            <td class="right">{{ "{:,.2f}".format(row.amount) }}</td>
+            <td style="width:40%"><div class="bar"><span style="width: {{ (row.amount / max_amount * 100) if max_amount else 0 }}%"></span></div></td>
+          </tr>
+          {% endfor %}
+          {% if not trend %}
+          <tr><td colspan="3" style="color:var(--muted)">No data yet. Run <code>aws-cost collect cost</code>.</td></tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card col-6">
+      <h2>Top services</h2>
+      <table>
+        <thead><tr><th>service</th><th class="right">amount</th></tr></thead>
+        <tbody>
+          {% for row in by_service %}
+          <tr><td>{{ row.service }}</td><td class="right">{{ "{:,.2f}".format(row.amount) }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card col-6">
+      <h2>By account</h2>
+      <table>
+        <thead><tr><th>account</th><th class="right">amount</th></tr></thead>
+        <tbody>
+          {% for row in by_account %}
+          <tr><td>{{ row.account_id }}</td><td class="right">{{ "{:,.2f}".format(row.amount) }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card col-12">
+      <h2>Chargeback by tag</h2>
+      {% for tag, rows in tag_breakdowns.items() %}
+        <h3 style="margin:14px 0 6px;font-size:13px;">{{ tag }}</h3>
+        {% if rows %}
+        <table>
+          <thead><tr><th>{{ tag }}</th><th class="right">amount</th></tr></thead>
+          <tbody>
+          {% for row in rows %}
+            <tr><td>{{ row.value }}</td><td class="right">{{ "{:,.2f}".format(row.amount) }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+          <div style="color:var(--muted);font-size:13px;">No data for this tag yet.</div>
+        {% endif %}
+      {% endfor %}
+    </section>
+
+    <section class="card col-12">
+      <h2>Inventory</h2>
+      <table>
+        <thead><tr><th>resource type</th><th class="right">count</th></tr></thead>
+        <tbody>
+          {% for row in resources %}
+          <tr><td>{{ row.resource_type }}</td><td class="right">{{ row.count }}</td></tr>
+          {% endfor %}
+          {% if not resources %}
+          <tr><td colspan="2" style="color:var(--muted)">No inventory yet. Run <code>aws-cost collect inventory</code>.</td></tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </section>
+  </main>
+</body>
+</html>

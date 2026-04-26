@@ -1,0 +1,2 @@
+[console_scripts]
+aws-cost = aws_cost_tracker.cli:main

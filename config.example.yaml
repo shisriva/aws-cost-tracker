@@ -1,0 +1,59 @@
+# aws-cost-tracker configuration
+# Copy to config.yaml and adapt. Values prefixed with $ are read from env.
+
+# Local storage. SQLite by default; swap for postgresql+psycopg://... if needed.
+database_url: "sqlite:///aws-cost-tracker.sqlite"
+
+# How far back to ingest on first run (Cost Explorer max 12-13 months).
+lookback_days: 90
+
+# Tag keys treated as chargeback dimensions. They are extracted from cost
+# allocation tags (Cost Explorer) and from resource tags (inventory).
+chargeback_tags:
+  - CostCenter
+  - Team
+  - Service
+  - Environment
+  - ProductionLine
+
+# Cost Explorer collector (Phase 1 spine).
+cost_explorer:
+  enabled: true
+  granularity: DAILY        # DAILY or MONTHLY
+  metrics: [UnblendedCost]  # also useful: AmortizedCost, UsageQuantity
+  group_by:
+    - dimension: SERVICE
+    - dimension: LINKED_ACCOUNT
+
+# Optional CUR ingest (Phase 2). Disabled by default.
+cur:
+  enabled: false
+  s3_bucket: ""
+  s3_prefix: ""
+  report_name: ""
+  athena_database: ""
+  athena_workgroup: "primary"
+
+# Resource inventory collectors.
+inventory:
+  ec2:
+    enabled: true
+    regions: [us-east-1, us-west-2, eu-west-1]
+  s3:
+    enabled: true
+  tagging_api:
+    enabled: true
+    regions: [us-east-1, us-west-2, eu-west-1]
+
+# Accounts to scan. The first entry is treated as the default credentials
+# source. For multi-account use, leave the first as "default" (uses ambient
+# credentials / profile) and add member accounts with role_arn.
+accounts:
+  - name: default
+    profile: null            # null = ambient creds (env, instance, sso)
+    role_arn: null
+  # - name: prod
+  #   profile: null
+  #   role_arn: arn:aws:iam::111122223333:role/AwsCostTrackerReadOnly
+  # - name: stage
+  #   role_arn: arn:aws:iam::444455556666:role/AwsCostTrackerReadOnly
